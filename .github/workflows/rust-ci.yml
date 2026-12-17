@@ -18,6 +18,18 @@ on:
         required: false
         type: string
         default: ""
+      checkout-siblings:
+        description: Space-separated list of private sibling repositories to check out beside the main repo
+        required: false
+        type: string
+        default: ""
+    secrets:
+      WURDA_ALPHABET_READ_KEY:
+        required: false
+      WURDA_MORPHOLOGY_READ_KEY:
+        required: false
+      WURDA_LEXICON_READ_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -26,9 +38,41 @@ jobs:
   fmt-clippy-test:
     name: Format, Clippy, and Tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout wurda-alphabet sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-alphabet ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-alphabet
+          path: wurda-alphabet
+          ssh-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-morphology sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-morphology ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-morphology
+          path: wurda-morphology
+          ssh-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-lexicon sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-lexicon ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-lexicon
+          path: wurda-lexicon
+          ssh-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          persist-credentials: false
 
       - name: Read toolchain pin
         id: pin
@@ -59,9 +103,41 @@ jobs:
   wasm32:
     name: Check wasm32-unknown-unknown
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout wurda-alphabet sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-alphabet ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-alphabet
+          path: wurda-alphabet
+          ssh-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-morphology sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-morphology ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-morphology
+          path: wurda-morphology
+          ssh-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-lexicon sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-lexicon ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-lexicon
+          path: wurda-lexicon
+          ssh-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          persist-credentials: false
 
       - name: Read toolchain pin
         id: pin
@@ -90,9 +166,41 @@ jobs:
   deny-audit:
     name: Cargo Deny and Audit
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout wurda-alphabet sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-alphabet ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-alphabet
+          path: wurda-alphabet
+          ssh-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-morphology sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-morphology ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-morphology
+          path: wurda-morphology
+          ssh-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-lexicon sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-lexicon ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-lexicon
+          path: wurda-lexicon
+          ssh-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          persist-credentials: false
 
       - name: Read toolchain pin
         id: pin
@@ -120,9 +228,41 @@ jobs:
   conformance:
     name: Conformance Vectors
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout wurda-alphabet sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-alphabet ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-alphabet
+          path: wurda-alphabet
+          ssh-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-morphology sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-morphology ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-morphology
+          path: wurda-morphology
+          ssh-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          persist-credentials: false
+
+      - name: Checkout wurda-lexicon sibling
+        if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-lexicon ')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: andskur/wurda-lexicon
+          path: wurda-lexicon
+          ssh-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          persist-credentials: false
 
       - name: Read toolchain pin
         if: inputs.conformance-command != ''
