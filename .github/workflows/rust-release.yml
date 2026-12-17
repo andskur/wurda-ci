@@ -1,0 +1,51 @@
+name: Shared Rust Release PR
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Path to release-plz configuration file
+        required: false
+        type: string
+        default: "release-plz.toml"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # Runs `release-plz release-pr` only (version bumps and changelogs as a PR).
+  # Tagging and crates.io publishing remain local steps run by Andrew, so CI
+  # never holds a registry publish token.
+  # Because PRs opened with `github.token` do not trigger `pull_request`
+  # workflows automatically, callers enable `workflow_dispatch` on `ci.yml` (or
+  # push an empty commit to the release branch) so checks run before review.
+  release-pr:
+    name: Release PR (release-plz)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Read toolchain pin
+        id: pin
+        run: |
+          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+
+      - name: Run release-plz release-pr
+        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        with:
+          command: release-pr
+          config: ${{ inputs.config }}
+          version: "0.5.0"
