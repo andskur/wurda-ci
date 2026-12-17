@@ -1,0 +1,99 @@
+name: Checkout Pinned Sibling Repositories
+description: Checks out opt-in private sibling repositories at pinned commit SHAs for local path dependencies.
+
+inputs:
+  checkout-siblings:
+    description: Space-separated list of sibling repositories to check out
+    required: true
+  alphabet-ref:
+    description: Full 40-character commit SHA for wurda-alphabet when requested
+    required: false
+    default: ""
+  morphology-ref:
+    description: Full 40-character commit SHA for wurda-morphology when requested
+    required: false
+    default: ""
+  lexicon-ref:
+    description: Full 40-character commit SHA for wurda-lexicon when requested
+    required: false
+    default: ""
+  alphabet-key:
+    description: Read-only SSH deploy key for andskur/wurda-alphabet
+    required: false
+    default: ""
+  morphology-key:
+    description: Read-only SSH deploy key for andskur/wurda-morphology
+    required: false
+    default: ""
+  lexicon-key:
+    description: Read-only SSH deploy key for andskur/wurda-lexicon
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Validate pinned sibling refs
+      shell: bash
+      env:
+        SIBLINGS: ${{ inputs.checkout-siblings }}
+        ALPHABET_REF: ${{ inputs.alphabet-ref }}
+        MORPHOLOGY_REF: ${{ inputs.morphology-ref }}
+        LEXICON_REF: ${{ inputs.lexicon-ref }}
+      run: |
+        set -euo pipefail
+        read -r -a siblings <<< "$SIBLINGS"
+        for sibling in "${siblings[@]}"; do
+          case "$sibling" in
+            wurda-alphabet)
+              ref="$ALPHABET_REF"
+              name="alphabet-ref"
+              ;;
+            wurda-morphology)
+              ref="$MORPHOLOGY_REF"
+              name="morphology-ref"
+              ;;
+            wurda-lexicon)
+              ref="$LEXICON_REF"
+              name="lexicon-ref"
+              ;;
+            *)
+              echo "ERROR: unknown sibling repository '$sibling'" >&2
+              exit 1
+              ;;
+          esac
+          if [[ ! "$ref" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "ERROR: sibling '$sibling' requires a full 40-character commit SHA in '$name' (got '$ref')" >&2
+            exit 1
+          fi
+        done
+
+    - name: Checkout wurda-alphabet sibling
+      if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-alphabet ')
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: andskur/wurda-alphabet
+        ref: ${{ inputs.alphabet-ref }}
+        path: wurda-alphabet
+        ssh-key: ${{ inputs.alphabet-key }}
+        persist-credentials: false
+
+    - name: Checkout wurda-morphology sibling
+      if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-morphology ')
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: andskur/wurda-morphology
+        ref: ${{ inputs.morphology-ref }}
+        path: wurda-morphology
+        ssh-key: ${{ inputs.morphology-key }}
+        persist-credentials: false
+
+    - name: Checkout wurda-lexicon sibling
+      if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-lexicon ')
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: andskur/wurda-lexicon
+        ref: ${{ inputs.lexicon-ref }}
+        path: wurda-lexicon
+        ssh-key: ${{ inputs.lexicon-key }}
+        persist-credentials: false
