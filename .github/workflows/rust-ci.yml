@@ -46,9 +46,9 @@ jobs:
 
       - name: Run tests
         env:
-          TEST_ARGS: ${{ inputs.test-args }}
+          INPUT_TEST_ARGS: ${{ inputs.test-args }}
         run: |
-          read -r -a test_args <<< "$TEST_ARGS"
+          read -r -a test_args <<< "$INPUT_TEST_ARGS"
           cargo test "${test_args[@]}"
 
   wasm32:
@@ -66,10 +66,10 @@ jobs:
 
       - name: Check wasm32 build
         env:
-          WASM_ARGS: ${{ inputs.wasm-args }}
+          INPUT_WASM_ARGS: ${{ inputs.wasm-args }}
         run: |
-          if [ -n "$WASM_ARGS" ]; then
-            read -r -a wasm_args <<< "$WASM_ARGS"
+          if [ -n "$INPUT_WASM_ARGS" ]; then
+            read -r -a wasm_args <<< "$INPUT_WASM_ARGS"
             cargo check "${wasm_args[@]}" --target wasm32-unknown-unknown
           else
             cargo check --target wasm32-unknown-unknown
