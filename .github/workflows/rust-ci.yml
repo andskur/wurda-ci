@@ -18,6 +18,33 @@ on:
         required: false
         type: string
         default: ""
+      checkout-siblings:
+        description: Space-separated list of private sibling repositories to check out beside the main repo
+        required: false
+        type: string
+        default: ""
+      alphabet-ref:
+        description: Pinned 40-character commit SHA for wurda-alphabet when checked out as a sibling
+        required: false
+        type: string
+        default: ""
+      morphology-ref:
+        description: Pinned 40-character commit SHA for wurda-morphology when checked out as a sibling
+        required: false
+        type: string
+        default: ""
+      lexicon-ref:
+        description: Pinned 40-character commit SHA for wurda-lexicon when checked out as a sibling
+        required: false
+        type: string
+        default: ""
+    secrets:
+      WURDA_ALPHABET_READ_KEY:
+        required: false
+      WURDA_MORPHOLOGY_READ_KEY:
+        required: false
+      WURDA_LEXICON_READ_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -26,9 +53,26 @@ jobs:
   fmt-clippy-test:
     name: Format, Clippy, and Tests
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout pinned sibling repositories
+        if: inputs.checkout-siblings != ''
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        with:
+          checkout-siblings: ${{ inputs.checkout-siblings }}
+          alphabet-ref: ${{ inputs.alphabet-ref }}
+          morphology-ref: ${{ inputs.morphology-ref }}
+          lexicon-ref: ${{ inputs.lexicon-ref }}
+          alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
 
       - name: Read toolchain pin
         id: pin
@@ -59,9 +103,26 @@ jobs:
   wasm32:
     name: Check wasm32-unknown-unknown
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout pinned sibling repositories
+        if: inputs.checkout-siblings != ''
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        with:
+          checkout-siblings: ${{ inputs.checkout-siblings }}
+          alphabet-ref: ${{ inputs.alphabet-ref }}
+          morphology-ref: ${{ inputs.morphology-ref }}
+          lexicon-ref: ${{ inputs.lexicon-ref }}
+          alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
 
       - name: Read toolchain pin
         id: pin
@@ -90,9 +151,26 @@ jobs:
   deny-audit:
     name: Cargo Deny and Audit
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout pinned sibling repositories
+        if: inputs.checkout-siblings != ''
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        with:
+          checkout-siblings: ${{ inputs.checkout-siblings }}
+          alphabet-ref: ${{ inputs.alphabet-ref }}
+          morphology-ref: ${{ inputs.morphology-ref }}
+          lexicon-ref: ${{ inputs.lexicon-ref }}
+          alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
 
       - name: Read toolchain pin
         id: pin
@@ -120,9 +198,26 @@ jobs:
   conformance:
     name: Conformance Vectors
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout pinned sibling repositories
+        if: inputs.checkout-siblings != ''
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        with:
+          checkout-siblings: ${{ inputs.checkout-siblings }}
+          alphabet-ref: ${{ inputs.alphabet-ref }}
+          morphology-ref: ${{ inputs.morphology-ref }}
+          lexicon-ref: ${{ inputs.lexicon-ref }}
+          alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
+          morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
+          lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
 
       - name: Read toolchain pin
         if: inputs.conformance-command != ''
