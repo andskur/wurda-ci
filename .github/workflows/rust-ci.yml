@@ -1,0 +1,115 @@
+name: Shared Rust CI
+
+on:
+  workflow_call:
+    inputs:
+      rust-toolchain:
+        description: Pinned Rust toolchain version
+        required: false
+        type: string
+        default: "1.100.1"
+      wasm-args:
+        description: Extra cargo arguments for wasm32-unknown-unknown check (for example -p wurda-lexicon)
+        required: false
+        type: string
+        default: ""
+      test-args:
+        description: Extra cargo test arguments
+        required: false
+        type: string
+        default: "--workspace --all-features"
+      conformance-command:
+        description: Command to run conformance vector checks once vectors exist
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  fmt-clippy-test:
+    name: Format, Clippy, and Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+          components: rustfmt,clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run tests
+        env:
+          TEST_ARGS: ${{ inputs.test-args }}
+        run: cargo test $TEST_ARGS
+
+  wasm32:
+    name: Check wasm32-unknown-unknown
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+          targets: wasm32-unknown-unknown
+
+      - name: Check wasm32 build
+        env:
+          WASM_ARGS: ${{ inputs.wasm-args }}
+        run: cargo check $WASM_ARGS --target wasm32-unknown-unknown
+
+  deny-audit:
+    name: Cargo Deny and Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+
+      - name: Install cargo-deny and cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: Run cargo-deny
+        run: cargo deny check licenses bans sources
+
+      - name: Run cargo-audit
+        run: cargo audit
+
+  conformance:
+    name: Conformance Vectors
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        if: inputs.conformance-command != ''
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+          targets: wasm32-unknown-unknown
+
+      - name: Run conformance vectors
+        env:
+          CONFORMANCE_CMD: ${{ inputs.conformance-command }}
+        run: |
+          if [ -n "$CONFORMANCE_CMD" ]; then
+            bash -euo pipefail -c "$CONFORMANCE_CMD"
+          else
+            echo "No conformance vectors configured yet."
+          fi
