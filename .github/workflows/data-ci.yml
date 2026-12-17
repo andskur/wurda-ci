@@ -1,0 +1,41 @@
+name: Shared Data CI
+
+on:
+  workflow_call:
+    inputs:
+      validate-command:
+        description: Optional validation command once schemas and builder validator exist
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Data Repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check required repository files
+        run: |
+          test -s LICENSE
+          test -s ATTRIBUTION.md
+          test -s README.md
+          test -s CONTRIBUTING.md
+
+      - name: Validate YAML files
+        run: ruby -ryaml -e 'Dir.glob("**/*.{yml,yaml}").each { |f| YAML.safe_load_file(f) }'
+
+      - name: Run data validation command
+        env:
+          INPUT_VALIDATE_CMD: ${{ inputs.validate-command }}
+        run: |
+          if [ -n "$INPUT_VALIDATE_CMD" ]; then
+            bash -euo pipefail -c "$INPUT_VALIDATE_CMD"
+          else
+            echo "::warning::No extra data validation command configured yet."
+          fi

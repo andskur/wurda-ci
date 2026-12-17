@@ -1,0 +1,150 @@
+name: Shared Rust CI
+
+on:
+  workflow_call:
+    inputs:
+      wasm-args:
+        description: Extra cargo arguments for wasm32-unknown-unknown check (for example -p wurda-lexicon)
+        required: false
+        type: string
+        default: ""
+      test-args:
+        description: Extra cargo test arguments
+        required: false
+        type: string
+        default: "--workspace --all-features"
+      conformance-command:
+        description: Command to run conformance vector checks once vectors exist
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  fmt-clippy-test:
+    name: Format, Clippy, and Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Read toolchain pin
+        id: pin
+        run: |
+          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          components: rustfmt,clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        env:
+          INPUT_TEST_ARGS: ${{ inputs.test-args }}
+        run: |
+          read -r -a test_args <<< "$INPUT_TEST_ARGS"
+          cargo test "${test_args[@]}"
+
+  wasm32:
+    name: Check wasm32-unknown-unknown
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Read toolchain pin
+        id: pin
+        run: |
+          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          targets: wasm32-unknown-unknown
+
+      - name: Check wasm32 build
+        env:
+          INPUT_WASM_ARGS: ${{ inputs.wasm-args }}
+        run: |
+          if [ -n "$INPUT_WASM_ARGS" ]; then
+            read -r -a wasm_args <<< "$INPUT_WASM_ARGS"
+            cargo check "${wasm_args[@]}" --target wasm32-unknown-unknown
+          else
+            cargo check --target wasm32-unknown-unknown
+          fi
+
+  deny-audit:
+    name: Cargo Deny and Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Read toolchain pin
+        id: pin
+        run: |
+          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+
+      - name: Install cargo-deny and cargo-audit
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: Run cargo-deny
+        run: cargo deny check licenses bans sources
+
+      - name: Run cargo-audit
+        run: cargo audit
+
+  conformance:
+    name: Conformance Vectors
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Read toolchain pin
+        if: inputs.conformance-command != ''
+        id: pin
+        run: |
+          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        if: inputs.conformance-command != ''
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ steps.pin.outputs.channel }}
+          targets: wasm32-unknown-unknown
+
+      - name: Run conformance vectors
+        env:
+          INPUT_CONFORMANCE_CMD: ${{ inputs.conformance-command }}
+        run: |
+          if [ -n "$INPUT_CONFORMANCE_CMD" ]; then
+            bash -euo pipefail -c "$INPUT_CONFORMANCE_CMD"
+          else
+            echo "::warning::No conformance vectors configured yet."
+          fi
