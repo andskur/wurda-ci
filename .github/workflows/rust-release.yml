@@ -1,70 +1,35 @@
-name: Shared Rust Release
+name: Shared Rust Release PR
 
 on:
   workflow_call:
     inputs:
-      command:
-        description: Release-plz command to run (release-pr or release)
-        required: false
-        type: string
-        default: "release-pr"
       config:
         description: Path to release-plz configuration file
         required: false
         type: string
         default: "release-plz.toml"
-      dry-run:
-        description: Pass --dry-run to release-plz release
-        required: false
-        type: boolean
-        default: false
-    secrets:
-      CARGO_REGISTRY_TOKEN:
-        description: crates.io publish token; release automation stays idle until configured
-        required: false
 
 permissions:
   contents: write
   pull-requests: write
 
 jobs:
-  release-plz:
-    name: Release Automation (release-plz)
+  # Runs `release-plz release-pr` only (version bumps and changelogs as a PR).
+  # Tagging and crates.io publishing remain local steps run by Andrew, so CI
+  # never holds a registry publish token.
+  # Because PRs opened with `github.token` do not trigger `pull_request`
+  # workflows automatically, callers enable `workflow_dispatch` on `ci.yml` (or
+  # push an empty commit to the release branch) so checks run before review.
+  release-pr:
+    name: Release PR (release-plz)
     runs-on: ubuntu-latest
     steps:
-      - name: Check publish token gate
-        id: gate
-        env:
-          HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
-        run: |
-          if [ "$HAS_TOKEN" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping release-plz: CARGO_REGISTRY_TOKEN is not configured."
-          fi
-
-      - name: Validate command input
-        if: steps.gate.outputs.enabled == 'true'
-        env:
-          INPUT_COMMAND: ${{ inputs.command }}
-        run: |
-          case "$INPUT_COMMAND" in
-            release-pr|release) ;;
-            *)
-              echo "Unsupported release-plz command: $INPUT_COMMAND" >&2
-              exit 1
-              ;;
-          esac
-
       - name: Checkout repository
-        if: steps.gate.outputs.enabled == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Read toolchain pin
-        if: steps.gate.outputs.enabled == 'true'
         id: pin
         run: |
           channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
@@ -72,19 +37,15 @@ jobs:
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
       - name: Install Rust toolchain
-        if: steps.gate.outputs.enabled == 'true'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.pin.outputs.channel }}
 
-      - name: Run release-plz
-        if: steps.gate.outputs.enabled == 'true'
+      - name: Run release-plz release-pr
         uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
-          command: ${{ inputs.command }}
+          command: release-pr
           config: ${{ inputs.config }}
-          dry_run: ${{ inputs.dry-run && 'true' || '' }}
-          token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           version: "0.5.0"
