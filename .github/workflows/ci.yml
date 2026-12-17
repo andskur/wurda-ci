@@ -14,9 +14,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install actionlint
-        uses: taiki-e/install-action@v2
-        with:
-          tool: actionlint
+        run: |
+          curl -fsSLO https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
+          echo "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  actionlint_1.7.7_linux_amd64.tar.gz" | sha256sum -c -
+          tar -xzf actionlint_1.7.7_linux_amd64.tar.gz actionlint
+          sudo mv actionlint /usr/local/bin/actionlint
+          rm actionlint_1.7.7_linux_amd64.tar.gz
 
       - name: Run actionlint
         run: actionlint
