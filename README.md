@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   ci:
-    uses: andskur/wurda-ci/.github/workflows/rust-ci.yml@3fa7490859d08870f6651bb8390daf5570c10c47
+    uses: andskur/wurda-ci/.github/workflows/rust-ci.yml@97df496bdfb74bf51fddba7985879f854dae3af8
 ```
 
 ## Status and Licence
