@@ -44,3 +44,15 @@ This log records CI/CD and workflow design choices for `wurda-ci` using the same
 - **Choice:** Pin `andskur/wurda-ci/.github/actions/checkout-siblings@<40-char-sha>` (currently `3fa7490859d08870f6651bb8390daf5570c10c47`).
 - **Reason:** Because `wurda-ci` is a private repository, caller repositories' `GITHUB_TOKEN` cannot check out `wurda-ci` via `actions/checkout`, whereas GitHub Actions natively resolves reusable workflow and composite action `uses:` references across repositories under the same owner. When `checkout-siblings/action.yml` is modified in a future PR, the pin in `rust-ci.yml` and `data-ci.yml` is updated to match.
 - **Section:** A3 (Pin every mutable ref)
+
+## 2026-12-18: Block internal tracker ids and personal names in tracked files
+
+- **Date:** 2026-12-18
+- **Question:** How to stop internal Linear ticket ids and personal names from reaching repositories that are about to become public, given that agent-written PRs kept adding them to docs.
+- **Options:**
+  1. Rely on review to catch them.
+  2. Add a separate required job.
+  3. Add a `git grep` step to jobs that are already required (`fmt-clippy-test` in `rust-ci.yml`, `validate` in `data-ci.yml`, `lint` in this repository's `ci.yml`).
+- **Choice:** Add the `git grep` step to the jobs that are already required. The regular expressions are split with `''` inside the shell string so the workflow files do not match themselves.
+- **Reason:** No branch protection changes are needed in any caller repository, and the check runs on every PR once a caller bumps its `wurda-ci` pin.
+- **Section:** Repository hygiene

@@ -39,6 +39,8 @@ Licensed under the Mozilla Public License, version 2.0 (see [LICENSE](LICENSE)).
 
 Runs three `ubuntu-latest` jobs reading the Rust toolchain channel from the caller's `rust-toolchain.toml`:
 
+- **Tracker id and name check** (first step of `fmt-clippy-test`): fails when any tracked file contains an internal Linear ticket id or a maintainer's personal first name. The repositories go public, so tracker references stay in the tracker and out of code and docs.
+
 - **Format, Clippy, and Tests** (`fmt-clippy-test`, 20-minute timeout): caches Cargo artifacts with `Swatinem/rust-cache`, then runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `cargo test` using `inputs.test-args` (which covers each repository's golden or conformance test suite).
 - **Check wasm32-unknown-unknown** (`wasm32`, 10-minute timeout): installs the `wasm32-unknown-unknown` target, caches artifacts, and runs `cargo check` with optional `inputs.wasm-args`.
 - **Cargo Deny and Audit** (`deny-audit`, 10-minute timeout): installs `cargo-deny` and runs `cargo deny check advisories licenses bans sources`.
@@ -47,7 +49,7 @@ Inputs: `wasm-args` (default empty), `test-args` (default `--workspace --all-fea
 
 ### Shared Data CI (`.github/workflows/data-ci.yml`)
 
-Runs `Validate Data Repository` (10-minute timeout): verifies non-empty `LICENSE`, `ATTRIBUTION.md`, `README.md`, and `CONTRIBUTING.md`, parses all YAML files with Ruby `YAML.safe_load_file`, optionally checks out a pinned `wurda-lexicon` sibling, validates `config/build.toml`, `reviewers.yaml`, `sources/works.yaml`, and all `curated/**/*.yaml` files against Draft 2020-12 JSON Schemas when `schema-dir` is set, and runs optional `validate-command`.
+Runs `Validate Data Repository` (10-minute timeout): runs the same tracker id and name check as Shared Rust CI, verifies non-empty `LICENSE`, `ATTRIBUTION.md`, `README.md`, and `CONTRIBUTING.md`, parses all YAML files with Ruby `YAML.safe_load_file`, optionally checks out a pinned `wurda-lexicon` sibling, validates `config/build.toml`, `reviewers.yaml`, `sources/works.yaml`, and all `curated/**/*.yaml` files against Draft 2020-12 JSON Schemas when `schema-dir` is set, and runs optional `validate-command`.
 
 ### Shared Rust Release PR (`.github/workflows/rust-release.yml`)
 

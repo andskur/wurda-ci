@@ -39,6 +39,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check for tracker ids and personal names
+        run: |
+          # The patterns are split with '' so this file does not match itself.
+          pattern='\bS''F-[0-9]+\b|\bAndre''w\b'
+          if git grep -nIE "$pattern" -- .; then
+            echo "::error::Tracked files contain Linear ticket ids or personal names. Remove them before merging." >&2
+            exit 1
+          fi
+
       - name: Check required repository files
         run: |
           test -s LICENSE
