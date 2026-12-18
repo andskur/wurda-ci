@@ -3,11 +3,29 @@ name: Shared Data CI
 on:
   workflow_call:
     inputs:
-      validate-command:
-        description: Optional validation command once schemas and builder validator exist
+      checkout-siblings:
+        description: Space-separated list of private sibling repositories to check out beside the main repo
         required: false
         type: string
         default: ""
+      lexicon-ref:
+        description: Pinned 40-character commit SHA for wurda-lexicon when checked out as a sibling
+        required: false
+        type: string
+        default: ""
+      schema-dir:
+        description: Directory containing Lexicon JSON Schemas (relative to working directory)
+        required: false
+        type: string
+        default: ""
+      validate-command:
+        description: Optional validation command
+        required: false
+        type: string
+        default: ""
+    secrets:
+      WURDA_LEXICON_READ_KEY:
+        required: false
 
 permissions:
   contents: read
@@ -16,9 +34,23 @@ jobs:
   validate:
     name: Validate Data Repository
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+
+      - name: Checkout pinned sibling repositories
+        if: inputs.checkout-siblings != ''
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
+        with:
+          checkout-siblings: ${{ inputs.checkout-siblings }}
+          lexicon-ref: ${{ inputs.lexicon-ref }}
+          lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
 
       - name: Check required repository files
         run: |
@@ -30,12 +62,72 @@ jobs:
       - name: Validate YAML files
         run: ruby -ryaml -e 'Dir.glob("**/*.{yml,yaml}").each { |f| YAML.safe_load_file(f) }'
 
+      - name: Validate data against JSON Schemas
+        if: inputs.schema-dir != ''
+        env:
+          SCHEMA_DIR: ${{ inputs.schema-dir }}
+        run: |
+          python3 -m pip install --quiet --no-cache-dir jsonschema==4.23.0 PyYAML==6.0.2
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import sys
+          import tomllib
+          import yaml
+          from jsonschema import Draft202012Validator
+
+          schema_dir = pathlib.Path(os.environ["SCHEMA_DIR"])
+          if not schema_dir.is_dir():
+              print(f"ERROR: schema directory not found: {schema_dir}", file=sys.stderr)
+              sys.exit(1)
+
+          def load_validator(name: str) -> Draft202012Validator:
+              schema = json.loads((schema_dir / name).read_text(encoding="utf-8"))
+              return Draft202012Validator(schema)
+
+          validators = {
+              "config": load_validator("config.schema.json"),
+              "reviewers": load_validator("reviewers.schema.json"),
+              "works": load_validator("works.schema.json"),
+              "curated": load_validator("curated.schema.json"),
+          }
+
+          errors = []
+          def check(path: pathlib.Path, validator: Draft202012Validator, data: object) -> None:
+              errs = sorted(validator.iter_errors(data), key=lambda e: list(e.path))
+              for err in errs:
+                  loc = ".".join(str(p) for p in err.path) or "<root>"
+                  errors.append(f"{path}: {loc}: {err.message}")
+
+          with open("config/build.toml", "rb") as f:
+              check(pathlib.Path("config/build.toml"), validators["config"], tomllib.load(f))
+
+          for rel, key in [("reviewers.yaml", "reviewers"), ("sources/works.yaml", "works")]:
+              p = pathlib.Path(rel)
+              data = yaml.safe_load(p.read_text(encoding="utf-8"))
+              check(p, validators[key], data)
+
+          curated_files = sorted(
+              list(pathlib.Path("curated").rglob("*.yaml"))
+              + list(pathlib.Path("curated").rglob("*.yml"))
+          )
+          if not curated_files:
+              errors.append("curated/: no YAML files found")
+          for p in curated_files:
+              data = yaml.safe_load(p.read_text(encoding="utf-8"))
+              check(p, validators["curated"], data)
+
+          if errors:
+              for line in errors:
+                  print(f"ERROR: {line}", file=sys.stderr)
+              sys.exit(1)
+
+          print(f"Validated config/build.toml, reviewers.yaml, sources/works.yaml, and {len(curated_files)} curated YAML file(s).")
+          PY
+
       - name: Run data validation command
+        if: inputs.validate-command != ''
         env:
           INPUT_VALIDATE_CMD: ${{ inputs.validate-command }}
-        run: |
-          if [ -n "$INPUT_VALIDATE_CMD" ]; then
-            bash -euo pipefail -c "$INPUT_VALIDATE_CMD"
-          else
-            echo "::warning::No extra data validation command configured yet."
-          fi
+        run: bash -euo pipefail -c "$INPUT_VALIDATE_CMD"

@@ -13,11 +13,6 @@ on:
         required: false
         type: string
         default: "--workspace --all-features"
-      conformance-command:
-        description: Command to run conformance vector checks once vectors exist
-        required: false
-        type: string
-        default: ""
       checkout-siblings:
         description: Space-separated list of private sibling repositories to check out beside the main repo
         required: false
@@ -53,6 +48,7 @@ jobs:
   fmt-clippy-test:
     name: Format, Clippy, and Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
@@ -64,7 +60,7 @@ jobs:
 
       - name: Checkout pinned sibling repositories
         if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
           alphabet-ref: ${{ inputs.alphabet-ref }}
@@ -87,6 +83,12 @@ jobs:
           toolchain: ${{ steps.pin.outputs.channel }}
           components: rustfmt,clippy
 
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+          shared-key: "fmt-clippy-test"
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
@@ -103,6 +105,7 @@ jobs:
   wasm32:
     name: Check wasm32-unknown-unknown
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
@@ -114,7 +117,7 @@ jobs:
 
       - name: Checkout pinned sibling repositories
         if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
           alphabet-ref: ${{ inputs.alphabet-ref }}
@@ -137,6 +140,12 @@ jobs:
           toolchain: ${{ steps.pin.outputs.channel }}
           targets: wasm32-unknown-unknown
 
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+          shared-key: "wasm32"
+
       - name: Check wasm32 build
         env:
           INPUT_WASM_ARGS: ${{ inputs.wasm-args }}
@@ -151,6 +160,7 @@ jobs:
   deny-audit:
     name: Cargo Deny and Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
@@ -162,7 +172,7 @@ jobs:
 
       - name: Checkout pinned sibling repositories
         if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
           alphabet-ref: ${{ inputs.alphabet-ref }}
@@ -184,62 +194,10 @@ jobs:
         with:
           toolchain: ${{ steps.pin.outputs.channel }}
 
-      - name: Install cargo-deny and cargo-audit
+      - name: Install cargo-deny
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
-          tool: cargo-deny,cargo-audit
+          tool: cargo-deny
 
       - name: Run cargo-deny
-        run: cargo deny check licenses bans sources
-
-      - name: Run cargo-audit
-        run: cargo audit
-
-  conformance:
-    name: Conformance Vectors
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
-
-      - name: Checkout pinned sibling repositories
-        if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@main
-        with:
-          checkout-siblings: ${{ inputs.checkout-siblings }}
-          alphabet-ref: ${{ inputs.alphabet-ref }}
-          morphology-ref: ${{ inputs.morphology-ref }}
-          lexicon-ref: ${{ inputs.lexicon-ref }}
-          alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
-          morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
-          lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
-
-      - name: Read toolchain pin
-        if: inputs.conformance-command != ''
-        id: pin
-        run: |
-          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
-          test -n "$channel"
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-
-      - name: Install Rust toolchain
-        if: inputs.conformance-command != ''
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
-        with:
-          toolchain: ${{ steps.pin.outputs.channel }}
-          targets: wasm32-unknown-unknown
-
-      - name: Run conformance vectors
-        env:
-          INPUT_CONFORMANCE_CMD: ${{ inputs.conformance-command }}
-        run: |
-          if [ -n "$INPUT_CONFORMANCE_CMD" ]; then
-            bash -euo pipefail -c "$INPUT_CONFORMANCE_CMD"
-          else
-            echo "::warning::No conformance vectors configured yet."
-          fi
+        run: cargo deny check advisories licenses bans sources
