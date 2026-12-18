@@ -33,12 +33,19 @@ on:
         required: false
         type: string
         default: ""
+      prosody-ref:
+        description: Pinned 40-character commit SHA for wurda-prosody when checked out as a sibling
+        required: false
+        type: string
+        default: ""
     secrets:
       WURDA_ALPHABET_READ_KEY:
         required: false
       WURDA_MORPHOLOGY_READ_KEY:
         required: false
       WURDA_LEXICON_READ_KEY:
+        required: false
+      WURDA_PROSODY_READ_KEY:
         required: false
 
 permissions:
@@ -60,15 +67,17 @@ jobs:
 
       - name: Checkout pinned sibling repositories
         if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@bbaafebcee7d25579a6bf3525ca58aa07b370566 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
           alphabet-ref: ${{ inputs.alphabet-ref }}
           morphology-ref: ${{ inputs.morphology-ref }}
           lexicon-ref: ${{ inputs.lexicon-ref }}
+          prosody-ref: ${{ inputs.prosody-ref }}
           alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
           morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
           lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          prosody-key: ${{ secrets.WURDA_PROSODY_READ_KEY }}
 
       - name: Read toolchain pin
         id: pin
@@ -117,15 +126,17 @@ jobs:
 
       - name: Checkout pinned sibling repositories
         if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@bbaafebcee7d25579a6bf3525ca58aa07b370566 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
           alphabet-ref: ${{ inputs.alphabet-ref }}
           morphology-ref: ${{ inputs.morphology-ref }}
           lexicon-ref: ${{ inputs.lexicon-ref }}
+          prosody-ref: ${{ inputs.prosody-ref }}
           alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
           morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
           lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          prosody-key: ${{ secrets.WURDA_PROSODY_READ_KEY }}
 
       - name: Read toolchain pin
         id: pin
@@ -172,15 +183,17 @@ jobs:
 
       - name: Checkout pinned sibling repositories
         if: inputs.checkout-siblings != ''
-        uses: andskur/wurda-ci/.github/actions/checkout-siblings@3fa7490859d08870f6651bb8390daf5570c10c47 # checkout-siblings
+        uses: andskur/wurda-ci/.github/actions/checkout-siblings@bbaafebcee7d25579a6bf3525ca58aa07b370566 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
           alphabet-ref: ${{ inputs.alphabet-ref }}
           morphology-ref: ${{ inputs.morphology-ref }}
           lexicon-ref: ${{ inputs.lexicon-ref }}
+          prosody-ref: ${{ inputs.prosody-ref }}
           alphabet-key: ${{ secrets.WURDA_ALPHABET_READ_KEY }}
           morphology-key: ${{ secrets.WURDA_MORPHOLOGY_READ_KEY }}
           lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
+          prosody-key: ${{ secrets.WURDA_PROSODY_READ_KEY }}
 
       - name: Read toolchain pin
         id: pin
