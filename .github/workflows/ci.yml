@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -12,6 +16,7 @@ jobs:
   lint:
     name: Validate workflows and repo metadata
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,6 +31,13 @@ jobs:
 
       - name: Run actionlint
         run: actionlint
+
+      - name: Check for unpinned branch refs in .github
+        run: |
+          if grep -rn '@''main' .github; then
+            echo "ERROR: mutable branch ref found under .github" >&2
+            exit 1
+          fi
 
       - name: Check required repository files
         run: |

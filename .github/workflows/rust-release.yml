@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   # Runs `release-plz release-pr` only (version bumps and changelogs as a PR).
-  # Tagging and crates.io publishing remain local steps run by Andrew, so CI
+  # Tagging and crates.io publishing remain local steps run by the maintainer, so CI
   # never holds a registry publish token.
   # Because PRs opened with `github.token` do not trigger `pull_request`
   # workflows automatically, callers enable `workflow_dispatch` on `ci.yml` (or
@@ -23,6 +23,7 @@ jobs:
   release-pr:
     name: Release PR (release-plz)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

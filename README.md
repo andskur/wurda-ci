@@ -1,63 +1,64 @@
 # wurda-ci
 
-Shared reusable GitHub Actions workflows and composite actions for the [Wurda](https://github.com/andskur/wurda) repositories (`wurda`, `wurda-alphabet`, `wurda-morphology`, `wurda-lexicon`, and `wurda-lexicon-data`).
+Shared GitHub Actions workflows and composite actions for the [Wurda](https://github.com/andskur/wurda) open core (`wurda`, `wurda-alphabet`, `wurda-morphology`, `wurda-lexicon`, and `wurda-lexicon-data`). It centralises Rust build caching, formatting, Clippy, WebAssembly target checks, supply-chain policy checks, data schema validation, and release PR automation without holding publish tokens or signing keys.
 
-## Reusable workflows
+## Example
 
-### `.github/workflows/rust-ci.yml` (`Shared Rust CI`)
-
-Runs four `ubuntu-latest` jobs for Rust repositories reading the caller's `rust-toolchain.toml` `channel`:
-
-- `fmt-clippy-test` (`Format, Clippy, and Tests`): runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `cargo test` using `inputs.test-args`.
-- `wasm32` (`Check wasm32-unknown-unknown`): installs the `wasm32-unknown-unknown` target and runs `cargo check [wasm-args] --target wasm32-unknown-unknown`.
-- `deny-audit` (`Cargo Deny and Audit`): installs `cargo-deny` and `cargo-audit` and runs `cargo deny check licenses bans sources` and `cargo audit`.
-- `conformance` (`Conformance Vectors`): runs `inputs.conformance-command` via `bash -euo pipefail -c` when set (or warns if empty).
-
-**Inputs:**
-
-- `wasm-args` (default `""`): extra Cargo arguments passed to `cargo check --target wasm32-unknown-unknown` (for example `-p wurda-lexicon`).
-- `test-args` (default `"--workspace --all-features"`): Cargo test flags passed to `cargo test`.
-- `conformance-command` (default `""`): shell command executing conformance vector tests.
-- `checkout-siblings` (default `""`): space-separated list of private sibling repositories (`wurda-alphabet`, `wurda-morphology`, `wurda-lexicon`) checked out via `.github/actions/checkout-siblings`.
-- `alphabet-ref`, `morphology-ref`, `lexicon-ref` (default `""`): required 40-character commit SHAs for each requested sibling repository.
-
-**Optional secrets:** `WURDA_ALPHABET_READ_KEY`, `WURDA_MORPHOLOGY_READ_KEY`, `WURDA_LEXICON_READ_KEY`.
-
-### `.github/workflows/data-ci.yml` (`Shared Data CI`)
-
-Runs `validate` (`Validate Data Repository`, `ubuntu-latest`) for data repositories: verifies non-empty `LICENSE`, `ATTRIBUTION.md`, `README.md`, and `CONTRIBUTING.md`, validates all `**/*.{yml,yaml}` files with Ruby `YAML.safe_load_file`, and runs optional `inputs.validate-command` (default `""`).
-
-### `.github/workflows/rust-release.yml` (`Shared Rust Release PR`)
-
-Runs `release-pr` (`Release PR (release-plz)`, `ubuntu-latest`) in `release-pr` mode only (never holding crates.io publish tokens or signing keys), using `inputs.config` (default `"release-plz.toml"`). Callers enable `workflow_dispatch` on `ci.yml` so checks can run on release PRs opened with `GITHUB_TOKEN`.
-
-### `.github/actions/checkout-siblings/action.yml`
-
-Composite action validating 40-character hexadecimal commit SHAs (`alphabet-ref`, `morphology-ref`, `lexicon-ref`) and checking out requested sibling repositories with read-only deploy keys (`persist-credentials: false`).
-
-## Calling and commit-SHA pinning
-
-Every third-party action in `wurda-ci` (`actions/checkout`, `dtolnay/rust-toolchain`, `taiki-e/install-action`, `release-plz/action`) is pinned to a 40-character commit SHA. Caller repositories should also pin reusable workflow references to a full commit SHA (replacing `@<40-char-sha>` with the target commit in `wurda-ci`):
+Caller repositories pin a full commit SHA of `wurda-ci`:
 
 ```yaml
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   ci:
-    uses: andskur/wurda-ci/.github/workflows/rust-ci.yml@a597275872ee16d328671014e26817f1cc8e2e0b
-    with:
-      conformance-command: "cargo test --test conformance_vectors --all-features"
+    uses: andskur/wurda-ci/.github/workflows/rust-ci.yml@3fa7490859d08870f6651bb8390daf5570c10c47
 ```
 
-## Linting workflows
+## Status and Licence
 
-Repository CI (`.github/workflows/ci.yml`) runs `lint` (`Validate workflows and repo metadata`) on every push to `main` and pull request:
-
-```sh
-actionlint
-test -s LICENSE && test -s README.md && test -s CONTRIBUTING.md
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for ground rules (`rust-toolchain.toml` preservation, zero secrets, and plain-English documentation).
-
-## License
+Status: v0.1, pre-release.
 
 Licensed under the Mozilla Public License, version 2.0 (see [LICENSE](LICENSE)).
+
+## Workflows and Actions
+
+### Shared Rust CI (`.github/workflows/rust-ci.yml`)
+
+Runs three `ubuntu-latest` jobs reading the Rust toolchain channel from the caller's `rust-toolchain.toml`:
+
+- **Format, Clippy, and Tests** (`fmt-clippy-test`, 20-minute timeout): caches Cargo artifacts with `Swatinem/rust-cache`, then runs `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `cargo test` using `inputs.test-args` (which covers each repository's golden or conformance test suite).
+- **Check wasm32-unknown-unknown** (`wasm32`, 10-minute timeout): installs the `wasm32-unknown-unknown` target, caches artifacts, and runs `cargo check` with optional `inputs.wasm-args`.
+- **Cargo Deny and Audit** (`deny-audit`, 10-minute timeout): installs `cargo-deny` and runs `cargo deny check advisories licenses bans sources`.
+
+Inputs: `wasm-args` (default empty), `test-args` (default `--workspace --all-features`), `checkout-siblings` (space-separated list of private sibling repositories), and `alphabet-ref`, `morphology-ref`, `lexicon-ref` (40-character commit SHAs). Optional secrets: `WURDA_ALPHABET_READ_KEY`, `WURDA_MORPHOLOGY_READ_KEY`, `WURDA_LEXICON_READ_KEY`.
+
+### Shared Data CI (`.github/workflows/data-ci.yml`)
+
+Runs `Validate Data Repository` (10-minute timeout): verifies non-empty `LICENSE`, `ATTRIBUTION.md`, `README.md`, and `CONTRIBUTING.md`, parses all YAML files with Ruby `YAML.safe_load_file`, optionally checks out a pinned `wurda-lexicon` sibling, validates `config/build.toml`, `reviewers.yaml`, `sources/works.yaml`, and all `curated/**/*.yaml` files against Draft 2020-12 JSON Schemas when `schema-dir` is set, and runs optional `validate-command`.
+
+### Shared Rust Release PR (`.github/workflows/rust-release.yml`)
+
+Runs `release-plz` in `release-pr` mode only (15-minute timeout) using `github.token` and `inputs.config` (default `release-plz.toml`). Callers enable `workflow_dispatch` on `ci.yml` so checks can run on release PRs. Tagging and publishing stay manual.
+
+### Checkout Siblings (`.github/actions/checkout-siblings/action.yml`)
+
+Composite action validating 40-character hexadecimal commit SHAs (`alphabet-ref`, `morphology-ref`, `lexicon-ref`) and checking out requested sibling repositories with read-only deploy keys.
+
+## Decisions and Linting
+
+Architectural choices for these workflows are recorded in [docs/decisions.md](docs/decisions.md). Repository CI (`.github/workflows/ci.yml`) validates every workflow with `actionlint`, verifies no `@main` action references exist under `.github`, and checks required metadata files.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor ground rules.
