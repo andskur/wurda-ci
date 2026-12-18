@@ -79,6 +79,15 @@ jobs:
           lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
           prosody-key: ${{ secrets.WURDA_PROSODY_READ_KEY }}
 
+      - name: Check for tracker ids and personal names
+        run: |
+          # The patterns are split with '' so this file does not match itself.
+          pattern='\bS''F-[0-9]+\b|\bAndre''w\b'
+          if git grep -nIE "$pattern" -- .; then
+            echo "::error::Tracked files contain Linear ticket ids or personal names. Remove them before merging." >&2
+            exit 1
+          fi
+
       - name: Read toolchain pin
         id: pin
         run: |
