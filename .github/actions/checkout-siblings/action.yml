@@ -17,6 +17,10 @@ inputs:
     description: Full 40-character commit SHA for wurda-lexicon when requested
     required: false
     default: ""
+  prosody-ref:
+    description: Full 40-character commit SHA for wurda-prosody when requested
+    required: false
+    default: ""
   alphabet-key:
     description: Read-only SSH deploy key for andskur/wurda-alphabet
     required: false
@@ -27,6 +31,10 @@ inputs:
     default: ""
   lexicon-key:
     description: Read-only SSH deploy key for andskur/wurda-lexicon
+    required: false
+    default: ""
+  prosody-key:
+    description: Read-only SSH deploy key for andskur/wurda-prosody
     required: false
     default: ""
 
@@ -40,6 +48,7 @@ runs:
         ALPHABET_REF: ${{ inputs.alphabet-ref }}
         MORPHOLOGY_REF: ${{ inputs.morphology-ref }}
         LEXICON_REF: ${{ inputs.lexicon-ref }}
+        PROSODY_REF: ${{ inputs.prosody-ref }}
       run: |
         set -euo pipefail
         read -r -a siblings <<< "$SIBLINGS"
@@ -56,6 +65,10 @@ runs:
             wurda-lexicon)
               ref="$LEXICON_REF"
               name="lexicon-ref"
+              ;;
+            wurda-prosody)
+              ref="$PROSODY_REF"
+              name="prosody-ref"
               ;;
             *)
               echo "ERROR: unknown sibling repository '$sibling'" >&2
@@ -96,4 +109,14 @@ runs:
         ref: ${{ inputs.lexicon-ref }}
         path: wurda-lexicon
         ssh-key: ${{ inputs.lexicon-key }}
+        persist-credentials: false
+
+    - name: Checkout wurda-prosody sibling
+      if: contains(format(' {0} ', inputs.checkout-siblings), ' wurda-prosody ')
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: andskur/wurda-prosody
+        ref: ${{ inputs.prosody-ref }}
+        path: wurda-prosody
+        ssh-key: ${{ inputs.prosody-key }}
         persist-credentials: false

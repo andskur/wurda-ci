@@ -1,6 +1,6 @@
 # wurda-ci
 
-Shared GitHub Actions workflows and composite actions for the [Wurda](https://github.com/andskur/wurda) open core (`wurda`, `wurda-alphabet`, `wurda-morphology`, `wurda-lexicon`, and `wurda-lexicon-data`). It centralises Rust build caching, formatting, Clippy, WebAssembly target checks, supply-chain policy checks, data schema validation, and release PR automation without holding publish tokens or signing keys.
+Shared GitHub Actions workflows and composite actions for the [Wurda](https://github.com/andskur/wurda) open core (`wurda`, `wurda-alphabet`, `wurda-morphology`, `wurda-lexicon`, `wurda-prosody`, and `wurda-lexicon-data`). It centralises Rust build caching, formatting, Clippy, WebAssembly target checks, supply-chain policy checks, data schema validation, and release PR automation without holding publish tokens or signing keys.
 
 ## Example
 
@@ -55,7 +55,7 @@ Runs `release-plz` in `release-pr` mode only (15-minute timeout) using `github.t
 
 ### Checkout Siblings (`.github/actions/checkout-siblings/action.yml`)
 
-Composite action validating 40-character hexadecimal commit SHAs (`alphabet-ref`, `morphology-ref`, `lexicon-ref`) and checking out requested sibling repositories with read-only deploy keys.
+Composite action validating 40-character hexadecimal commit SHAs (`alphabet-ref`, `morphology-ref`, `lexicon-ref`, `prosody-ref`) and checking out requested sibling repositories with read-only deploy keys.
 
 ## Decisions and Linting
 
