@@ -20,6 +20,10 @@ inputs:
     description: When "true" in check mode, skip the marker lookup and output hit=false
     required: false
     default: "false"
+  allowed-workflows:
+    description: Optional comma- or whitespace-separated list of repo-relative workflow paths allowed to supply a marker (defaults to the caller workflow path from github.workflow_ref)
+    required: false
+    default: ""
   retention-days:
     description: Retention days for marker artifacts uploaded in record mode
     required: false
@@ -55,6 +59,7 @@ runs:
         INPUT_EXTRA: ${{ inputs.extra }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
         INPUT_BYPASS: ${{ inputs.bypass }}
+        INPUT_ALLOWED_WORKFLOWS: ${{ inputs.allowed-workflows }}
         INPUT_TOKEN: ${{ inputs.token }}
         GH_API_URL: ${{ github.api_url }}
         GH_SERVER_URL: ${{ github.server_url }}
@@ -64,6 +69,7 @@ runs:
         GH_SHA: ${{ github.sha }}
         GH_EVENT_NAME: ${{ github.event_name }}
         GH_WORKFLOW: ${{ github.workflow }}
+        GH_WORKFLOW_REF: ${{ github.workflow_ref }}
       run: |
         set -euo pipefail
         python3 - <<'PY'
@@ -167,6 +173,27 @@ runs:
             repo = os.environ["GH_REPOSITORY"]
             repo_id = str(os.environ.get("GH_REPOSITORY_ID", ""))
             token = os.environ.get("INPUT_TOKEN", "")
+            raw_allowed = os.environ.get("INPUT_ALLOWED_WORKFLOWS", "").strip()
+            if raw_allowed:
+                allowed_paths = {p for p in re.split(r"[\s,]+", raw_allowed) if p}
+            else:
+                workflow_ref = os.environ.get("GH_WORKFLOW_REF", "")
+                ref_path = workflow_ref.split("@", 1)[0]
+                prefix = f"{repo}/"
+                if not ref_path.startswith(prefix) or len(ref_path) <= len(prefix):
+                    print(f"already-green: could not parse caller workflow path from '{workflow_ref}', running job")
+                    write_outputs({
+                        "hit": "false",
+                        "tree": tree,
+                        "run-url": "",
+                        "artifact-name": artifact_name,
+                        "upload-path": "",
+                        "ready": "false",
+                    })
+                    sys.exit(0)
+                allowed_paths = {ref_path[len(prefix):]}
+
+            allowed_events = {"push", "pull_request", "schedule", "workflow_dispatch"}
             encoded_name = urllib.parse.quote(artifact_name, safe="")
             url = f"{api_url}/repos/{repo}/actions/artifacts?name={encoded_name}&per_page=100"
             headers = {
@@ -198,6 +225,7 @@ runs:
                 sys.exit(0)
 
             match_run_id = None
+            checked_runs = 0
             for artifact in artifacts:
                 if not isinstance(artifact, dict):
                     continue
@@ -213,9 +241,44 @@ runs:
                 if str(wr.get("repository_id")) != repo_id:
                     continue
                 run_id = wr.get("id")
-                if isinstance(run_id, int) and run_id > 0:
-                    match_run_id = run_id
+                if not isinstance(run_id, int) or run_id <= 0:
+                    continue
+                if checked_runs >= 10:
                     break
+                checked_runs += 1
+                run_api_url = f"{api_url}/repos/{repo}/actions/runs/{run_id}"
+                try:
+                    run_req = urllib.request.Request(run_api_url, headers=headers, method="GET")
+                    with urllib.request.urlopen(run_req, timeout=15) as run_resp:
+                        run_payload = run_resp.read().decode("utf-8")
+                    run_data = json.loads(run_payload)
+                except Exception as exc:
+                    print(f"already-green: source run lookup failed for run {run_id}, running job: {exc}")
+                    write_outputs({
+                        "hit": "false",
+                        "tree": tree,
+                        "run-url": "",
+                        "artifact-name": artifact_name,
+                        "upload-path": "",
+                        "ready": "false",
+                    })
+                    sys.exit(0)
+
+                run_path = run_data.get("path")
+                run_event = run_data.get("event")
+                run_head_repo_id = str((run_data.get("head_repository") or {}).get("id"))
+                run_repo_id = str((run_data.get("repository") or {}).get("id"))
+                if run_path not in allowed_paths:
+                    print(f"already-green: ignoring marker from unexpected workflow '{run_path}' (run {run_id})")
+                    continue
+                if run_event not in allowed_events:
+                    print(f"already-green: ignoring marker from disallowed event '{run_event}' (run {run_id})")
+                    continue
+                if run_head_repo_id != repo_id or run_repo_id != repo_id:
+                    print(f"already-green: ignoring marker with mismatched repository ids (run {run_id})")
+                    continue
+                match_run_id = run_id
+                break
 
             if match_run_id is not None:
                 run_url = f"{server_url}/{repo}/actions/runs/{match_run_id}"
