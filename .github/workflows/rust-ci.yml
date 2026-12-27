@@ -38,6 +38,11 @@ on:
         required: false
         type: string
         default: ""
+      full:
+        description: Ignore green tree markers and run all build and test steps
+        required: false
+        type: boolean
+        default: false
     secrets:
       WURDA_ALPHABET_READ_KEY:
         required: false
@@ -50,6 +55,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   fmt-clippy-test:
@@ -65,8 +71,27 @@ jobs:
         with:
           path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
 
+      - name: Check for tracker ids and personal names
+        run: |
+          # The patterns are split with '' so this file does not match itself.
+          pattern='\bS''F-[0-9]+\b|\bAndre''w\b'
+          if git grep -nIE "$pattern" -- .; then
+            echo "::error::Tracked files contain Linear ticket ids or personal names. Remove them before merging." >&2
+            exit 1
+          fi
+
+      - name: Check if identical tree already passed
+        id: green
+        uses: andskur/wurda-ci/.github/actions/already-green@66631040a5de14f017783450a4643086d57275f0 # already-green
+        with:
+          mode: check
+          job-key: fmt-clippy-test-ubuntu-latest
+          extra: test-args=${{ inputs.test-args }}|siblings=${{ inputs.checkout-siblings }}|a=${{ inputs.alphabet-ref }}|m=${{ inputs.morphology-ref }}|l=${{ inputs.lexicon-ref }}|p=${{ inputs.prosody-ref }}
+          working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+          bypass: ${{ inputs.full || github.event_name == 'schedule' }}
+
       - name: Checkout pinned sibling repositories
-        if: inputs.checkout-siblings != ''
+        if: inputs.checkout-siblings != '' && steps.green.outputs.hit != 'true'
         uses: andskur/wurda-ci/.github/actions/checkout-siblings@bbaafebcee7d25579a6bf3525ca58aa07b370566 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
@@ -79,46 +104,52 @@ jobs:
           lexicon-key: ${{ secrets.WURDA_LEXICON_READ_KEY }}
           prosody-key: ${{ secrets.WURDA_PROSODY_READ_KEY }}
 
-      - name: Check for tracker ids and personal names
-        run: |
-          # The patterns are split with '' so this file does not match itself.
-          pattern='\bS''F-[0-9]+\b|\bAndre''w\b'
-          if git grep -nIE "$pattern" -- .; then
-            echo "::error::Tracked files contain Linear ticket ids or personal names. Remove them before merging." >&2
-            exit 1
-          fi
-
       - name: Read toolchain pin
         id: pin
+        if: steps.green.outputs.hit != 'true'
         run: |
           channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
           test -n "$channel"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
       - name: Install Rust toolchain
+        if: steps.green.outputs.hit != 'true'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.pin.outputs.channel }}
           components: rustfmt,clippy
 
       - name: Cache Rust build artifacts
+        if: steps.green.outputs.hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
           shared-key: "fmt-clippy-test"
 
       - name: Check formatting
+        if: steps.green.outputs.hit != 'true'
         run: cargo fmt --all -- --check
 
       - name: Run clippy
+        if: steps.green.outputs.hit != 'true'
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       - name: Run tests
+        if: steps.green.outputs.hit != 'true'
         env:
           INPUT_TEST_ARGS: ${{ inputs.test-args }}
         run: |
           read -r -a test_args <<< "$INPUT_TEST_ARGS"
           cargo test "${test_args[@]}"
+
+      - name: Record green marker
+        if: success() && steps.green.outputs.hit != 'true'
+        uses: andskur/wurda-ci/.github/actions/already-green@66631040a5de14f017783450a4643086d57275f0 # already-green
+        with:
+          mode: record
+          job-key: fmt-clippy-test-ubuntu-latest
+          extra: test-args=${{ inputs.test-args }}|siblings=${{ inputs.checkout-siblings }}|a=${{ inputs.alphabet-ref }}|m=${{ inputs.morphology-ref }}|l=${{ inputs.lexicon-ref }}|p=${{ inputs.prosody-ref }}
+          working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
 
   wasm32:
     name: Check wasm32-unknown-unknown
@@ -133,8 +164,18 @@ jobs:
         with:
           path: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
 
+      - name: Check if identical tree already passed
+        id: green
+        uses: andskur/wurda-ci/.github/actions/already-green@66631040a5de14f017783450a4643086d57275f0 # already-green
+        with:
+          mode: check
+          job-key: wasm32-ubuntu-latest
+          extra: wasm-args=${{ inputs.wasm-args }}|siblings=${{ inputs.checkout-siblings }}|a=${{ inputs.alphabet-ref }}|m=${{ inputs.morphology-ref }}|l=${{ inputs.lexicon-ref }}|p=${{ inputs.prosody-ref }}
+          working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
+          bypass: ${{ inputs.full || github.event_name == 'schedule' }}
+
       - name: Checkout pinned sibling repositories
-        if: inputs.checkout-siblings != ''
+        if: inputs.checkout-siblings != '' && steps.green.outputs.hit != 'true'
         uses: andskur/wurda-ci/.github/actions/checkout-siblings@bbaafebcee7d25579a6bf3525ca58aa07b370566 # checkout-siblings
         with:
           checkout-siblings: ${{ inputs.checkout-siblings }}
@@ -149,24 +190,28 @@ jobs:
 
       - name: Read toolchain pin
         id: pin
+        if: steps.green.outputs.hit != 'true'
         run: |
           channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
           test -n "$channel"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
       - name: Install Rust toolchain with wasm32 target
+        if: steps.green.outputs.hit != 'true'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ steps.pin.outputs.channel }}
           targets: wasm32-unknown-unknown
 
       - name: Cache Rust build artifacts
+        if: steps.green.outputs.hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
           shared-key: "wasm32"
 
       - name: Check wasm32 build
+        if: steps.green.outputs.hit != 'true'
         env:
           INPUT_WASM_ARGS: ${{ inputs.wasm-args }}
         run: |
@@ -176,6 +221,15 @@ jobs:
           else
             cargo check --target wasm32-unknown-unknown
           fi
+
+      - name: Record green marker
+        if: success() && steps.green.outputs.hit != 'true'
+        uses: andskur/wurda-ci/.github/actions/already-green@66631040a5de14f017783450a4643086d57275f0 # already-green
+        with:
+          mode: record
+          job-key: wasm32-ubuntu-latest
+          extra: wasm-args=${{ inputs.wasm-args }}|siblings=${{ inputs.checkout-siblings }}|a=${{ inputs.alphabet-ref }}|m=${{ inputs.morphology-ref }}|l=${{ inputs.lexicon-ref }}|p=${{ inputs.prosody-ref }}
+          working-directory: ${{ inputs.checkout-siblings != '' && github.event.repository.name || '.' }}
 
   deny-audit:
     name: Cargo Deny and Audit
