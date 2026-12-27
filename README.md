@@ -21,10 +21,11 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   ci:
-    uses: andskur/wurda-ci/.github/workflows/rust-ci.yml@97df496bdfb74bf51fddba7985879f854dae3af8
+    uses: andskur/wurda-ci/.github/workflows/rust-ci.yml@66631040a5de14f017783450a4643086d57275f0
 ```
 
 ## Status and Licence
@@ -45,7 +46,9 @@ Runs three `ubuntu-latest` jobs reading the Rust toolchain channel from the call
 - **Check wasm32-unknown-unknown** (`wasm32`, 10-minute timeout): installs the `wasm32-unknown-unknown` target, caches artifacts, and runs `cargo check` with optional `inputs.wasm-args`.
 - **Cargo Deny and Audit** (`deny-audit`, 10-minute timeout): installs `cargo-deny` and runs `cargo deny check advisories licenses bans sources`.
 
-Inputs: `wasm-args` (default empty), `test-args` (default `--workspace --all-features`), `checkout-siblings` (space-separated list of private sibling repositories), and `alphabet-ref`, `morphology-ref`, `lexicon-ref`, `prosody-ref` (40-character commit SHAs). Optional secrets: `WURDA_ALPHABET_READ_KEY`, `WURDA_MORPHOLOGY_READ_KEY`, `WURDA_LEXICON_READ_KEY`, `WURDA_PROSODY_READ_KEY`.
+Inputs: `wasm-args` (default empty), `test-args` (default `--workspace --all-features`), `checkout-siblings` (space-separated list of private sibling repositories), `alphabet-ref`, `morphology-ref`, `lexicon-ref`, `prosody-ref` (40-character commit SHAs), and `full` (boolean, default `false`, bypasses `already-green` markers so all build and test steps run). Optional secrets: `WURDA_ALPHABET_READ_KEY`, `WURDA_MORPHOLOGY_READ_KEY`, `WURDA_LEXICON_READ_KEY`, `WURDA_PROSODY_READ_KEY`.
+
+Callers must grant `actions: read` alongside `contents: read` so `fmt-clippy-test` and `wasm32` can check green tree markers via `.github/actions/already-green`. The tracker id and name check and `Cargo Deny and Audit` are never skipped. Scheduled runs automatically bypass green markers.
 
 ### Shared Data CI (`.github/workflows/data-ci.yml`)
 
