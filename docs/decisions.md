@@ -56,3 +56,15 @@ This log records CI/CD and workflow design choices for `wurda-ci` using the same
 - **Choice:** Add the `git grep` step to the jobs that are already required. The regular expressions are split with `''` inside the shell string so the workflow files do not match themselves.
 - **Reason:** No branch protection changes are needed in any caller repository, and the check runs on every PR once a caller bumps its `wurda-ci` pin.
 - **Section:** Repository hygiene
+
+## 2026-12-27: Skip duplicate CI runs using tree-keyed marker artifacts
+
+- **Date:** 2026-12-27
+- **Question:** How to avoid re-running expensive CI jobs on `main` or manual dispatches when the checked-out git tree already passed the exact same job, without allowing fork spoofing or weakening required checks.
+- **Options:**
+  1. Skip whole workflows with `paths:` filters or branch filters (breaks required status checks on protected `main`).
+  2. Store green SHAs in a cache entry via `actions/cache` (PRs cannot safely share cache writes with `main`, and cache eviction is opaque).
+  3. Upload a tiny marker artifact named `green-<job-key>-<tree>` on success and verify `workflow_run.head_repository_id == github.repository_id` in `check` mode via the Artifacts API.
+- **Choice:** Use tree-keyed marker artifacts in `.github/actions/already-green/action.yml`, kept for 7 days, with step-level skipping inside each job.
+- **Reason:** `git rev-parse HEAD^{tree}` identifies the exact checked-out content (for a pull request, the merge result). Verifying both `head_repository_id` and `repository_id` blocks forged artifacts from forks. API and git errors fail open (`hit=false`), non-tree inputs (runner label, light vs full, sampled vs full) are encoded into `job-key` or `extra`, and scheduled or `full` runs pass `bypass: true` so caches stay warm and a daily full run always executes.
+- **Section:** CI speed and deduplication

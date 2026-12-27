@@ -59,6 +59,14 @@ Runs `release-plz` in `release-pr` mode only (15-minute timeout) using `github.t
 
 Composite action validating 40-character hexadecimal commit SHAs (`alphabet-ref`, `morphology-ref`, `lexicon-ref`, `prosody-ref`) and checking out requested sibling repositories with read-only deploy keys.
 
+### Already Green Tree Guard (`.github/actions/already-green/action.yml`)
+
+Composite action that avoids running expensive jobs twice on the exact same git tree (`HEAD^{tree}`).
+
+- In `check` mode, it queries `GET /repos/{owner}/{repo}/actions/artifacts?name=green-<key>-<tree>` using `inputs.token` (requires `actions: read`). It only accepts an unexpired artifact whose `workflow_run.head_repository_id` and `workflow_run.repository_id` match `github.repository_id`, so forks cannot forge a marker. On a hit it writes one summary line (`Skipped: identical code passed in ...`) and outputs `hit=true`. Any git or API error falls back to `hit=false` and never fails or skips the job.
+- In `record` mode, it writes a tiny marker file and uploads it as `green-<key>-<tree>` with `retention-days` (default `7`). Callers must gate `record` with `if: success() && steps.<check>.outputs.hit != 'true'`.
+- `job-key` covers the job name and any non-tree factor (such as runner label, light vs full, or sampled vs full). Optional `extra` hashes additional context (such as CLI arguments or sibling SHAs) into the key. Setting `bypass: true` in `check` mode skips the lookup so scheduled and manual full runs always execute.
+
 ## Decisions and Linting
 
 Architectural choices for these workflows are recorded in [docs/decisions.md](docs/decisions.md). Repository CI (`.github/workflows/ci.yml`) validates every workflow with `actionlint`, verifies no `@main` action references exist under `.github`, and checks required metadata files.

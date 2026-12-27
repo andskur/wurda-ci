@@ -1,0 +1,279 @@
+name: Already Green Tree Guard
+description: Checks whether the checked-out git tree already passed a job, and records a marker artifact on success.
+
+inputs:
+  mode:
+    description: Operation mode ("check" or "record")
+    required: true
+  job-key:
+    description: Stable key covering job identity and any non-tree factor (runner label, light vs full, sampled vs full)
+    required: true
+  extra:
+    description: Optional extra context hashed into the key (for example test-args, wasm-args, sibling SHAs)
+    required: false
+    default: ""
+  working-directory:
+    description: Repository checkout directory used for git rev-parse HEAD^{tree}
+    required: false
+    default: "."
+  bypass:
+    description: When "true" in check mode, skip the marker lookup and output hit=false
+    required: false
+    default: "false"
+  retention-days:
+    description: Retention days for marker artifacts uploaded in record mode
+    required: false
+    default: "7"
+  token:
+    description: GitHub token with actions read permission for check mode
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  hit:
+    description: Returns "true" when an unexpired same-repository marker artifact exists for this tree and key, otherwise "false"
+    value: ${{ steps.run.outputs.hit }}
+  tree:
+    description: Resolved 40-character git tree SHA for HEAD^{tree}
+    value: ${{ steps.run.outputs.tree }}
+  run-url:
+    description: URL of the workflow run that recorded the matching marker artifact
+    value: ${{ steps.run.outputs.run-url }}
+  artifact-name:
+    description: Marker artifact name computed for this key and tree
+    value: ${{ steps.run.outputs.artifact-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check or prepare green marker
+      id: run
+      shell: bash
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_JOB_KEY: ${{ inputs.job-key }}
+        INPUT_EXTRA: ${{ inputs.extra }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_BYPASS: ${{ inputs.bypass }}
+        INPUT_TOKEN: ${{ inputs.token }}
+        GH_API_URL: ${{ github.api_url }}
+        GH_SERVER_URL: ${{ github.server_url }}
+        GH_REPOSITORY: ${{ github.repository }}
+        GH_REPOSITORY_ID: ${{ github.repository_id }}
+        GH_RUN_ID: ${{ github.run_id }}
+        GH_SHA: ${{ github.sha }}
+        GH_EVENT_NAME: ${{ github.event_name }}
+        GH_WORKFLOW: ${{ github.workflow }}
+      run: |
+        set -euo pipefail
+        python3 - <<'PY'
+        import datetime
+        import hashlib
+        import json
+        import os
+        import pathlib
+        import re
+        import subprocess
+        import sys
+        import urllib.parse
+        import urllib.request
+
+        def write_outputs(values: dict[str, str]) -> None:
+            output_path = os.environ.get("GITHUB_OUTPUT")
+            if not output_path:
+                return
+            with open(output_path, "a", encoding="utf-8") as fh:
+                for k, v in values.items():
+                    fh.write(f"{k}={v}\n")
+
+        def append_summary(line: str) -> None:
+            summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+            if not summary_path:
+                return
+            with open(summary_path, "a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+
+        mode = os.environ.get("INPUT_MODE", "").strip()
+        if mode not in ("check", "record"):
+            print(f"ERROR: invalid mode '{mode}' (expected 'check' or 'record')", file=sys.stderr)
+            sys.exit(1)
+
+        job_key = os.environ.get("INPUT_JOB_KEY", "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", job_key):
+            print(
+                f"ERROR: invalid job-key '{job_key}' (must match ^[A-Za-z0-9._-]{{1,120}}$)",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        extra = os.environ.get("INPUT_EXTRA", "")
+        if extra:
+            digest = hashlib.sha256(extra.encode("utf-8")).hexdigest()[:12]
+            effective_key = f"{job_key}-{digest}"
+        else:
+            effective_key = job_key
+
+        workdir = os.environ.get("INPUT_WORKING_DIRECTORY", ".") or "."
+        try:
+            proc = subprocess.run(
+                ["git", "-C", workdir, "rev-parse", "HEAD^{tree}"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            tree = proc.stdout.strip()
+        except Exception as exc:
+            print(f"already-green: could not resolve HEAD^{{tree}} in '{workdir}': {exc}")
+            write_outputs({
+                "hit": "false",
+                "tree": "",
+                "run-url": "",
+                "artifact-name": "",
+                "upload-path": "",
+                "ready": "false",
+            })
+            sys.exit(0)
+
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", tree):
+            print(f"already-green: unexpected tree SHA '{tree}'")
+            write_outputs({
+                "hit": "false",
+                "tree": "",
+                "run-url": "",
+                "artifact-name": "",
+                "upload-path": "",
+                "ready": "false",
+            })
+            sys.exit(0)
+
+        artifact_name = f"green-{effective_key}-{tree}"
+
+        if mode == "check":
+            bypass = os.environ.get("INPUT_BYPASS", "false").strip().lower() == "true"
+            if bypass:
+                print(f"already-green: bypass enabled, skipping lookup for {artifact_name}")
+                write_outputs({
+                    "hit": "false",
+                    "tree": tree,
+                    "run-url": "",
+                    "artifact-name": artifact_name,
+                    "upload-path": "",
+                    "ready": "false",
+                })
+                sys.exit(0)
+
+            api_url = os.environ["GH_API_URL"].rstrip("/")
+            server_url = os.environ["GH_SERVER_URL"].rstrip("/")
+            repo = os.environ["GH_REPOSITORY"]
+            repo_id = str(os.environ.get("GH_REPOSITORY_ID", ""))
+            token = os.environ.get("INPUT_TOKEN", "")
+            encoded_name = urllib.parse.quote(artifact_name, safe="")
+            url = f"{api_url}/repos/{repo}/actions/artifacts?name={encoded_name}&per_page=100"
+            headers = {
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "wurda-ci-already-green",
+            }
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+
+            try:
+                req = urllib.request.Request(url, headers=headers, method="GET")
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    payload = resp.read().decode("utf-8")
+                data = json.loads(payload)
+                artifacts = data.get("artifacts", [])
+                if not isinstance(artifacts, list):
+                    raise ValueError("artifacts field is not a list")
+            except Exception as exc:
+                print(f"already-green: lookup failed for {artifact_name}, running job: {exc}")
+                write_outputs({
+                    "hit": "false",
+                    "tree": tree,
+                    "run-url": "",
+                    "artifact-name": artifact_name,
+                    "upload-path": "",
+                    "ready": "false",
+                })
+                sys.exit(0)
+
+            match_run_id = None
+            for artifact in artifacts:
+                if not isinstance(artifact, dict):
+                    continue
+                if artifact.get("name") != artifact_name:
+                    continue
+                if artifact.get("expired") is not False:
+                    continue
+                wr = artifact.get("workflow_run")
+                if not isinstance(wr, dict):
+                    continue
+                if str(wr.get("head_repository_id")) != repo_id:
+                    continue
+                if str(wr.get("repository_id")) != repo_id:
+                    continue
+                run_id = wr.get("id")
+                if isinstance(run_id, int) and run_id > 0:
+                    match_run_id = run_id
+                    break
+
+            if match_run_id is not None:
+                run_url = f"{server_url}/{repo}/actions/runs/{match_run_id}"
+                print(f"already-green: hit {artifact_name} from {run_url}")
+                append_summary(f"Skipped: identical code passed in [run {match_run_id}]({run_url})")
+                write_outputs({
+                    "hit": "true",
+                    "tree": tree,
+                    "run-url": run_url,
+                    "artifact-name": artifact_name,
+                    "upload-path": "",
+                    "ready": "false",
+                })
+            else:
+                print(f"already-green: miss for {artifact_name}")
+                write_outputs({
+                    "hit": "false",
+                    "tree": tree,
+                    "run-url": "",
+                    "artifact-name": artifact_name,
+                    "upload-path": "",
+                    "ready": "false",
+                })
+            sys.exit(0)
+
+        # mode == "record"
+        runner_temp = pathlib.Path(os.environ.get("RUNNER_TEMP", "/tmp"))
+        runner_temp.mkdir(parents=True, exist_ok=True)
+        marker_path = runner_temp / f"{artifact_name}.txt"
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        lines = [
+            f"artifact_name={artifact_name}",
+            f"job_key={job_key}",
+            f"effective_key={effective_key}",
+            f"tree={tree}",
+            f"sha={os.environ.get('GH_SHA', '')}",
+            f"run_id={os.environ.get('GH_RUN_ID', '')}",
+            f"event={os.environ.get('GH_EVENT_NAME', '')}",
+            f"workflow={os.environ.get('GH_WORKFLOW', '')}",
+            f"recorded_at={now}",
+        ]
+        marker_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"already-green: prepared marker {marker_path}")
+        write_outputs({
+            "hit": "false",
+            "tree": tree,
+            "run-url": "",
+            "artifact-name": artifact_name,
+            "upload-path": str(marker_path),
+            "ready": "true",
+        })
+        PY
+
+    - name: Upload green marker artifact
+      if: inputs.mode == 'record' && steps.run.outputs.ready == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ steps.run.outputs.artifact-name }}
+        path: ${{ steps.run.outputs.upload-path }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
