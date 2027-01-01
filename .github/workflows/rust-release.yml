@@ -43,7 +43,7 @@ jobs:
           toolchain: ${{ steps.pin.outputs.channel }}
 
       - name: Run release-plz release-pr
-        uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b # v0.5
+        uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
