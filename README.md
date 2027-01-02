@@ -1,5 +1,11 @@
 # wurda-ci
 
+> [!IMPORTANT]
+> This repository has moved to [wurdanet/wurda-ci](https://github.com/wurdanet/wurda-ci). New changes land only there.
+>
+> GitHub does not forward `uses:` addresses, so this copy stays here for older commits, tags and branches that pin it.
+> For new pins, use `wurdanet/wurda-ci`.
+
 Shared GitHub Actions workflows and composite actions for the [Wurda](https://github.com/andskur/wurda) open core (`wurda`, `wurda-alphabet`, `wurda-morphology`, `wurda-lexicon`, `wurda-prosody`, and `wurda-lexicon-data`). It centralises Rust build caching, formatting, Clippy, WebAssembly target checks, supply-chain policy checks, data schema validation, and release PR automation without holding publish tokens or signing keys.
 
 ## Example
